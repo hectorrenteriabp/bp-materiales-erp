@@ -1,0 +1,93 @@
+// BP Materiales & Planeación - Esquema de datos
+// Motor: PostgreSQL (Supabase). La cadena de conexión se toma de las variables
+// de entorno DATABASE_URL (runtime, pooler) y DIRECT_URL (migraciones).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ----------------------------------------------------------------------------
+// Autenticación y auditoría
+// ----------------------------------------------------------------------------
+
+model Usuario {
+  id           Int      @id @default(autoincrement())
+  nombre       String
+  email        String   @unique
+  passwordHash String?
+  // admin, compras, planeacion, almacen
+  rol          String   @default("almacen")
+  // CSV de claves de módulo permitidas; "admin" implica todo
+  permisos     String   @default("")
+  activo       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  sesiones Sesion[]
+  cargas   CargaExcel[]
+}
+
+model Sesion {
+  id        String   @id
+  usuarioId Int
+  expira    DateTime
+  createdAt DateTime @default(now())
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+}
+
+model Bitacora {
+  id        Int      @id @default(autoincrement())
+  usuario   String
+  modulo    String
+  accion    String
+  entidadId Int?
+  detalle   String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([modulo])
+}
+
+// ----------------------------------------------------------------------------
+// Catálogos base
+// ----------------------------------------------------------------------------
+
+// Almacenes operativos con zona y capacidad en pallets.
+// La capacidad es EDITABLE desde el dashboard (reemplaza Capacidad_Almacenes_BP.xlsx).
+model Almacen {
+  id               Int      @id @default(autoincrement())
+  codigo           String   @unique // MREY, MTAL, 5322, 6007...
+  nombre           String?
+  zona             String // Michoacán, Jalisco, Sinaloa
+  capacidadPallets Int      @default(0)
+  activo           Boolean  @default(true)
+  updatedAt        DateTime @updatedAt
+  updatedBy        String?
+}
+
+// ----------------------------------------------------------------------------
+// Cargas de Excel (Referencia_Inventario_BP.xlsx y auxiliares)
+// ----------------------------------------------------------------------------
+
+model CargaExcel {
+  id         Int       @id @default(autoincrement())
+  archivo    String
+  blobUrl    String?
+  usuarioId  Int?
+  // procesando | ok | error
+  estatus    String    @default("procesando")
+  // Resumen de filas procesadas por hoja: { "Inventario": 6381, ... }
+  resumen    Json?
+  error      String?
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  usuario Usuario? @relation(fields: [usuarioId], references: [id])
+
+  @@index([createdAt])
+}
